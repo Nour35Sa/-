@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ar" dir="rtl" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>اختبار</title>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+        body {
+            box-sizing: border-box;
+        }
+        @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap');
+        
+        .quran-text {
+            font-family: 'Amiri', serif;
+            line-height: 2;
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .correct-answer {
+            animation: correctPulse 0.6s ease-in-out;
+        }
+        
+        @keyframes correctPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        
+        .wrong-shake {
+            animation: wrongShake 0.5s ease-in-out;
+        }
+        
+        @keyframes wrongShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+    </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full">
+  <div id="app" class="w-full h-full overflow-auto">
+   <main class="w-full min-h-full flex items-center justify-center p-6">
+    <div class="w-full max-w-2xl">
+     <div class="text-center mb-8">
+      <h1 id="gameTitle" class="quran-text text-4xl font-bold mb-2">اختبار</h1>
+      <div class="flex justify-center items-center gap-3 text-lg"><span id="scoreText">النتيجة: <span id="score" class="font-bold">0</span> / <span id="total">6</span></span>
+      </div>
+     </div>
+     <div id="gameCard" class="rounded-2xl shadow-2xl p-8 mb-6">
+      <div id="questionSection" class="mb-8">
+       <p id="questionLabel" class="text-xl mb-4 text-center">أكمل الآية التالية:</p>
+       <div class="rounded-xl p-6 mb-6">
+        <p id="currentVerse" class="quran-text text-2xl text-center leading-relaxed"></p>
+       </div>
+      </div>
+      <div id="answersSection" class="space-y-3"></div>
+      <div id="resultSection" class="hidden mt-6">
+       <div id="resultMessage" class="text-center p-6 rounded-xl mb-4">
+        <p class="text-2xl font-bold mb-2"></p>
+        <p class="text-lg"></p>
+       </div><button id="nextButton" class="w-full py-4 px-6 rounded-xl text-lg font-bold transition-all duration-200 transform hover:scale-105"> التالي </button>
+      </div>
+     </div>
+     <div id="completionCard" class="hidden rounded-2xl shadow-2xl p-8 text-center">
+      <div class="text-6xl mb-4">
+       🎉
+      </div>
+      <h2 class="text-3xl font-bold mb-4">أحسنت!</h2>
+      <p class="text-2xl mb-6">لقد أكملت الاختبار</p>
+      <div class="text-xl mb-8"><span>النتيجة النهائية: </span> <span id="finalScore" class="font-bold text-3xl"></span> <span> / </span> <span id="finalTotal" class="font-bold text-3xl"></span>
+      </div><button id="restartButton" class="py-4 px-8 rounded-xl text-lg font-bold transition-all duration-200 transform hover:scale-105"> ابدأ من جديد </button>
+     </div>
+    </div>
+   </main>
+  </div>
+  <script>
+        const defaultConfig = {
+            background_color: "#f0f9ff",
+            card_color: "#ffffff",
+            text_color: "#1e293b",
+            verse_background: "#e0f2fe",
+            primary_button: "#0ea5e9",
+            game_title: "اختبار",
+            question_label: "أكمل الآية التالية",
+            next_button: "التالي",
+            restart_button: "ابدأ من جديد",
+            font_family: "Amiri",
+            font_size: 16
+        };
+
+        const surahAlMaun = [
+            { verse: "أَرَأَيْتَ الَّذِي يُكَذِّبُ بِالدِّينِ", next: "فَذَٰلِكَ الَّذِي يَدُعُّ الْيَتِيمَ" },
+            { verse: "فَذَٰلِكَ الَّذِي يَدُعُّ الْيَتِيمَ", next: "وَلَا يَحُضُّ عَلَىٰ طَعَامِ الْمِسْكِينِ" },
+            { verse: "وَلَا يَحُضُّ عَلَىٰ طَعَامِ الْمِسْكِينِ", next: "فَوَيْلٌ لِّلْمُصَلِّينَ" },
+            { verse: "فَوَيْلٌ لِّلْمُصَلِّينَ", next: "الَّذِينَ هُمْ عَن صَلَاتِهِمْ سَاهُونَ" },
+            { verse: "الَّذِينَ هُمْ عَن صَلَاتِهِمْ سَاهُونَ", next: "الَّذِينَ هُمْ يُرَاءُونَ" },
+            { verse: "الَّذِينَ هُمْ يُرَاءُونَ", next: "وَيَمْنَعُونَ الْمَاعُونَ" }
+        ];
+
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let answered = false;
+
+        function shuffleArray(array) {
+            const newArray = [...array];
+            for (let i = newArray.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
+            }
+            return newArray;
+        }
+
+        function generateWrongAnswers(correctAnswer) {
+            const allVerses = surahAlMaun.map(v => v.next);
+            const wrongAnswers = allVerses.filter(v => v !== correctAnswer);
+            return shuffleArray(wrongAnswers).slice(0, 2);
+        }
+
+        function displayQuestion() {
+            answered = false;
+            const question = surahAlMaun[currentQuestionIndex];
+            
+            document.getElementById('currentVerse').textContent = question.verse;
+            document.getElementById('score').textContent = score;
+            document.getElementById('total').textContent = surahAlMaun.length;
+            
+            const wrongAnswers = generateWrongAnswers(question.next);
+            const allAnswers = shuffleArray([question.next, ...wrongAnswers]);
+            
+            const answersSection = document.getElementById('answersSection');
+            answersSection.innerHTML = '';
+            
+            allAnswers.forEach(answer => {
+                const button = document.createElement('button');
+                button.className = 'answer-btn w-full py-4 px-6 rounded-xl text-lg quran-text transition-all duration-200 transform hover:scale-102 hover:shadow-lg';
+                button.textContent = answer;
+                button.onclick = () => checkAnswer(answer, button);
+                answersSection.appendChild(button);
+            });
+            
+            document.getElementById('questionSection').classList.remove('hidden');
+            document.getElementById('resultSection').classList.add('hidden');
+        }
+
+        function checkAnswer(selectedAnswer, buttonElement) {
+            if (answered) return;
+            answered = true;
+
+            const correctAnswer = surahAlMaun[currentQuestionIndex].next;
+            const isCorrect = selectedAnswer === correctAnswer;
+            
+            const buttons = document.querySelectorAll('.answer-btn');
+            buttons.forEach(btn => {
+                btn.disabled = true;
+                if (btn.textContent === correctAnswer) {
+                    btn.classList.add('correct-answer');
+                } else if (btn === buttonElement && !isCorrect) {
+                    btn.classList.add('wrong-shake');
+                }
+            });
+
+            if (isCorrect) {
+                score++;
+                document.getElementById('score').textContent = score;
+            }
+
+            const resultSection = document.getElementById('resultSection');
+            const resultMessage = document.getElementById('resultMessage');
+            
+            if (isCorrect) {
+                resultMessage.innerHTML = `
+                    <p class="text-2xl font-bold mb-2">✓ إجابة صحيحة!</p>
+                    <p class="text-lg">بارك الله فيك</p>
+                `;
+            } else {
+                resultMessage.innerHTML = `
+                    <p class="text-2xl font-bold mb-2">✗ إجابة خاطئة</p>
+                    <p class="text-lg">الإجابة الصحيحة: ${correctAnswer}</p>
+                `;
+            }
+            
+            resultSection.classList.remove('hidden');
+            resultSection.classList.add('fade-in');
+        }
+
+        function nextQuestion() {
+            currentQuestionIndex++;
+            
+            if (currentQuestionIndex >= surahAlMaun.length) {
+                showCompletion();
+            } else {
+                displayQuestion();
+            }
+        }
+
+        function showCompletion() {
+            document.getElementById('gameCard').classList.add('hidden');
+            const completionCard = document.getElementById('completionCard');
+            completionCard.classList.remove('hidden');
+            completionCard.classList.add('fade-in');
+            
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('finalTotal').textContent = surahAlMaun.length;
+        }
+
+        function restartGame() {
+            currentQuestionIndex = 0;
+            score = 0;
+            document.getElementById('gameCard').classList.remove('hidden');
+            document.getElementById('completionCard').classList.add('hidden');
+            displayQuestion();
+        }
+
+        document.getElementById('nextButton').addEventListener('click', nextQuestion);
+        document.getElementById('restartButton').addEventListener('click', restartGame);
+
+        async function onConfigChange(config) {
+            const baseSize = config.font_size || defaultConfig.font_size;
+            const customFont = config.font_family || defaultConfig.font_family;
+            const baseFontStack = 'Amiri, serif';
+
+            document.body.style.background = config.background_color || defaultConfig.background_color;
+            
+            const gameCard = document.getElementById('gameCard');
+            gameCard.style.background = config.card_color || defaultConfig.card_color;
+            
+            const completionCard = document.getElementById('completionCard');
+            completionCard.style.background = config.card_color || defaultConfig.card_color;
+            
+            document.getElementById('gameTitle').textContent = config.game_title || defaultConfig.game_title;
+            document.getElementById('gameTitle').style.color = config.text_color || defaultConfig.text_color;
+            document.getElementById('gameTitle').style.fontFamily = `${customFont}, ${baseFontStack}`;
+            document.getElementById('gameTitle').style.fontSize = `${baseSize * 2}px`;
+            
+            document.getElementById('questionLabel').textContent = config.question_label || defaultConfig.question_label;
+            document.getElementById('questionLabel').style.color = config.text_color || defaultConfig.text_color;
+            document.getElementById('questionLabel').style.fontFamily = `${customFont}, ${baseFontStack}`;
+            document.getElementById('questionLabel').style.fontSize = `${baseSize * 1.25}px`;
+            
+            const verseBox = document.getElementById('currentVerse').parentElement;
+            verseBox.style.background = config.verse_background || defaultConfig.verse_background;
+            
+            document.getElementById('currentVerse').style.color = config.text_color || defaultConfig.text_color;
+            document.getElementById('currentVerse').style.fontFamily = `${customFont}, ${baseFontStack}`;
+            document.getElementById('currentVerse').style.fontSize = `${baseSize * 1.5}px`;
+            
+            document.getElementById('scoreText').style.color = config.text_color || defaultConfig.text_color;
+            document.getElementById('scoreText').style.fontFamily = `${customFont}, ${baseFontStack}`;
+            document.getElementById('scoreText').style.fontSize = `${baseSize * 1.125}px`;
+            
+            const buttons = document.querySelectorAll('.answer-btn');
+            buttons.forEach(btn => {
+                btn.style.background = config.card_color || defaultConfig.card_color;
+                btn.style.color = config.text_color || defaultConfig.text_color;
+                btn.style.border = `2px solid ${config.primary_button || defaultConfig.primary_button}`;
+                btn.style.fontFamily = `${customFont}, ${baseFontStack}`;
+                btn.style.fontSize = `${baseSize * 1.125}px`;
+            });
+            
+            const nextBtn = document.getElementById('nextButton');
+            nextBtn.textContent = config.next_button || defaultConfig.next_button;
+            nextBtn.style.background = config.primary_button || defaultConfig.primary_button;
+            nextBtn.style.color = '#ffffff';
+            nextBtn.style.fontFamily = `${customFont}, ${baseFontStack}`;
+            nextBtn.style.fontSize = `${baseSize * 1.125}px`;
+            
+            const restartBtn = document.getElementById('restartButton');
+            restartBtn.textContent = config.restart_button || defaultConfig.restart_button;
+            restartBtn.style.background = config.primary_button || defaultConfig.primary_button;
+            restartBtn.style.color = '#ffffff';
+            restartBtn.style.fontFamily = `${customFont}, ${baseFontStack}`;
+            restartBtn.style.fontSize = `${baseSize * 1.125}px`;
+            
+            const resultMsg = document.getElementById('resultMessage');
+            resultMsg.style.fontFamily = `${customFont}, ${baseFontStack}`;
+            resultMsg.querySelectorAll('p').forEach(p => {
+                p.style.color = config.text_color || defaultConfig.text_color;
+            });
+            
+            const completionText = document.querySelectorAll('#completionCard h2, #completionCard p, #completionCard span');
+            completionText.forEach(el => {
+                el.style.color = config.text_color || defaultConfig.text_color;
+                el.style.fontFamily = `${customFont}, ${baseFontStack}`;
+            });
+        }
+
+        if (window.elementSdk) {
+            window.elementSdk.init({
+                defaultConfig,
+                onConfigChange,
+                mapToCapabilities: (config) => ({
+                    recolorables: [
+                        {
+                            get: () => config.background_color || defaultConfig.background_color,
+                            set: (value) => {
+                                config.background_color = value;
+                                window.elementSdk.setConfig({ background_color: value });
+                            }
+                        },
+                        {
+                            get: () => config.card_color || defaultConfig.card_color,
+                            set: (value) => {
+                                config.card_color = value;
+                                window.elementSdk.setConfig({ card_color: value });
+                            }
+                        },
+                        {
+                            get: () => config.text_color || defaultConfig.text_color,
+                            set: (value) => {
+                                config.text_color = value;
+                                window.elementSdk.setConfig({ text_color: value });
+                            }
+                        },
+                        {
+                            get: () => config.primary_button || defaultConfig.primary_button,
+                            set: (value) => {
+                                config.primary_button = value;
+                                window.elementSdk.setConfig({ primary_button: value });
+                            }
+                        },
+                        {
+                            get: () => config.verse_background || defaultConfig.verse_background,
+                            set: (value) => {
+                                config.verse_background = value;
+                                window.elementSdk.setConfig({ verse_background: value });
+                            }
+                        }
+                    ],
+                    borderables: [],
+                    fontEditable: {
+                        get: () => config.font_family || defaultConfig.font_family,
+                        set: (value) => {
+                            config.font_family = value;
+                            window.elementSdk.setConfig({ font_family: value });
+                        }
+                    },
+                    fontSizeable: {
+                        get: () => config.font_size || defaultConfig.font_size,
+                        set: (value) => {
+                            config.font_size = value;
+                            window.elementSdk.setConfig({ font_size: value });
+                        }
+                    }
+                }),
+                mapToEditPanelValues: (config) => new Map([
+                    ["game_title", config.game_title || defaultConfig.game_title],
+                    ["question_label", config.question_label || defaultConfig.question_label],
+                    ["next_button", config.next_button || defaultConfig.next_button],
+                    ["restart_button", config.restart_button || defaultConfig.restart_button]
+                ])
+            });
+        }
+
+        displayQuestion();
+    </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9ae8233fa68ae898',t:'MTc2NTgyNDc0Mi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
